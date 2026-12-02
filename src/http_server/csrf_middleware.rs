@@ -60,7 +60,7 @@ impl<State: Clone + Send + Sync + 'static> Middleware<State> for CsrfMiddleware 
                 // Request comes from a `fetch()`, `XMLHttpRequest` or some some other
                 // source triggered from javascript or something else triggered by a site.
                 true
-            },
+            }
             Some("none") => {
                 // This resource was requested directly by the browser.
                 // For example by typing it into the URL bar
