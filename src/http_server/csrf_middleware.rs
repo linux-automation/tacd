@@ -14,25 +14,77 @@
 // You should have received a copy of the GNU General Public License along
 // with this library; if not, see <https://www.gnu.org/licenses/>.
 
-use tide::{Middleware, Next, Request};
+use tide::{Middleware, Next, Request, http::Url};
 
 pub struct CsrfMiddleware {}
 
-fn get_exactly_one_header<'a, R>(req: &'a Request<R>, name: &str) -> Option<&'a str> {
-    let mut values = req.header(name)?.iter();
-    let value = values.next()?;
+fn get_exactly_one_header<'a, R>(
+    req: &'a Request<R>,
+    name: &str,
+) -> Result<Option<&'a str>, tide::Error> {
+    // No header -> not an error, just None
+    let mut values = match req.header(name) {
+        Some(h) => h.iter(),
+        None => return Ok(None),
+    };
 
-    if values.next().is_some() {
-        // There is a second header.
-        // We can not decide which one is valid, so decide against both.
-        return None;
+    let first_header = values.next();
+    let second_header = values.next();
+
+    match (first_header, second_header) {
+        (Some(first), None) => Ok(Some(first.as_str())),
+        (_, Some(_)) => Err(tide::Error::from_str(
+            tide::StatusCode::BadRequest,
+            "Request contains multiple headers where only one was expected",
+        )),
+        // A header without any value cannot happen in practice.
+        (None, None) => Ok(None),
     }
-
-    Some(value.as_str())
 }
 
-fn has_header<R>(req: &Request<R>, name: &str) -> bool {
-    req.header(name).is_some()
+/// Format the authority (the `host[:port]` part) of an `Origin` header the
+/// same way it appears in the `Host` header.
+fn origin_authority(origin: &str) -> Result<String, tide::Error> {
+    let url = Url::parse(origin).map_err(|_| {
+        tide::Error::from_str(
+            tide::StatusCode::BadRequest,
+            "Origin header is not a valid URL",
+        )
+    })?;
+
+    let host = url.host_str().ok_or_else(|| {
+        tide::Error::from_str(
+            tide::StatusCode::BadRequest,
+            "Origin header does not contain a host",
+        )
+    })?;
+
+    match url.port() {
+        Some(port) => Ok(format!("{}:{}", host, port)),
+        None => Ok(host.to_owned()),
+    }
+}
+
+fn origin_matches<R>(req: &Request<R>) -> Result<bool, tide::Error> {
+    let host = get_exactly_one_header(req, "Host")?;
+    let origin = get_exactly_one_header(req, "Origin")?;
+
+    // A browser will always send Host.
+    // It will not always send Origin, but it will do so when making a
+    // request where it may be relevant.
+    // If one of them is not present we can short circuit here and
+    // accept the request right away.
+    let (host, origin) = match (host, origin) {
+        (Some(host), Some(origin)) => (host, origin),
+        (None, _) | (_, None) => return Ok(true),
+    };
+
+    // Origin contains a URL. Parse it and extract the host[]:port] part
+    // in a way that matches Host.
+    let origin = origin_authority(origin)?;
+
+    // Check that both match
+    Ok(origin == host)
 }
 
 impl CsrfMiddleware {
@@ -44,44 +96,20 @@ impl CsrfMiddleware {
 #[tide::utils::async_trait]
 impl<State: Clone + Send + Sync + 'static> Middleware<State> for CsrfMiddleware {
     async fn handle(&self, req: Request<State>, next: Next<'_, State>) -> tide::Result {
-        // Browsers tend to send `Origin`, `Referer` or `Sec-Fetch-Site` headers,
-        // while other API users do not. Use that to apply different rules for them.
-        // An alternative would be to check the user agent, but let's not do that.
-        let has_origin = has_header(&req, "Origin");
-        let has_referer = has_header(&req, "Referer");
-        let has_sec_fetch = has_header(&req, "Sec-Fetch-Site");
-        let is_browser = has_origin || has_referer || has_sec_fetch;
-
-        // Check if the browser sent CSRF protection headers and treat the request
-        // differently if they did.
-        let sec_fetch_site_header = get_exactly_one_header(&req, "Sec-Fetch-Site");
-        let is_same_origin = match sec_fetch_site_header {
-            Some("same-origin") => {
-                // Request comes from a `fetch()`, `XMLHttpRequest` or some some other
-                // source triggered from javascript or something else triggered by a site.
-                true
-            },
-            Some("none") => {
-                // This resource was requested directly by the browser.
-                // For example by typing it into the URL bar
-                true
-            }
-            Some(_) | None => {
-                // Either a cross origin request or no header was sent.
-                false
-            }
-        };
-
-        if is_browser && !is_same_origin {
+        // We want to protect against an attacker running a malicious website
+        // that the user is accessing using a modern and malicious browser.
+        // The browser will send Host and Origin headers when doing cross-origin requests.
+        // We can check if these headers are present. If they are they must match.
+        if origin_matches(&req)? {
+            // Accept requests that do not come from a browser (i.e. users of the API).
+            // Accept requests from browsers that _do_ carry the correct CSRF headers.
+            Ok(next.run(req).await)
+        } else {
             // Block requests from browsers that do not carry the correct CSRF headers.
             Err(tide::Error::from_str(
                 tide::StatusCode::Forbidden,
                 "Cross-Origin requests from browsers are not allowed",
             ))
-        } else {
-            // Accept requests that do not come from a browser (i.e. users of the API).
-            // Accept requests from browsers that _do_ carry the correct CSRF headers.
-            Ok(next.run(req).await)
         }
     }
 }
