@@ -26,22 +26,22 @@ framebuffer = "0.3"
 futures = "0.3"
 futures-lite = "2.6"
 futures-util = "0.3"
-gpio-cdev = "0.6"
+gpio-cdev = { version = "0.6", optional = true }
 html-escape = "0.2"
-industrial-io = { version = "0.6" }
+industrial-io = { version = "0.6", optional = true }
 log = { version = "0.4", features = ["release_max_level_warn"]}
 mqtt-protocol = "0.12"
 nix = { version = "0.31", features = ["feature", "mount"] }
-numtoa = "0.3"
+numtoa = { version = "0.3", optional = true }
 png = "0.18"
 rand = { version = "0.10", optional = true}
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 sha-1 = "0.10"
-surf = { version = "2.3", default-features = false, features = ["h1-client-no-tls"] }
+surf = { version = "2.3", default-features = false, features = ["h1-client-no-tls"], optional = true }
 sysfs-class = "0.1"
 systemd = { version = "0.10", optional = true}
-thread-priority = "3.0"
+thread-priority = { version = "3.0", optional = true }
 tide = "0.16"
 unique-token = "0.2"
 yaml_serde = "0.10"
@@ -52,8 +52,13 @@ clap = { version = "4.6.0", features = ["derive"] }
 
 
 [features]
-default = ["systemd"]
-demo_mode = ["rand"]
+default = ["hardware", "systemd"]
+hardware = ["dep:gpio-cdev", "dep:industrial-io", "dep:surf", "dep:thread-priority"]
+systemd = ["dep:systemd"]
+demo_mode = ["dep:rand", "dep:numtoa"]
+
+[lints.cargo]
+unused_dependencies = "deny"
 
 [profile.release]
 lto = true
