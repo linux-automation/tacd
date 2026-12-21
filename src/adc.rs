@@ -30,6 +30,11 @@ const SLOW_INTERVAL: Duration = Duration::from_millis(100);
 
 #[cfg(test)]
 mod iio {
+    // Still use the dependency we are mocking so it is not counted as unused.
+    // This suppresses a "unused dependency" warning when testing.
+    #[cfg(feature = "hardware")]
+    use industrial_io as _;
+
     mod test;
     pub use test::*;
 }

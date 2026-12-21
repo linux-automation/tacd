@@ -25,6 +25,11 @@ use crate::watched_tasks::WatchedTasksBuilder;
 #[allow(clippy::items_after_test_module)]
 #[cfg(test)]
 mod gpio {
+    // Still use the dependency we are mocking so it is not counted as unused.
+    // This suppresses a "unused dependency" warning when testing.
+    #[cfg(feature = "hardware")]
+    use gpio_cdev as _;
+
     mod test;
     pub use test::*;
 }
