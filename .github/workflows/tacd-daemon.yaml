@@ -45,7 +45,7 @@ jobs:
       fail-fast: false # Run against all versions even if one fails
       matrix:
         version:
-          - "1.90" # Yocto whinlatter
+          - "1.94" # Yocto wrynose
           - "nightly"
     name: cargo check
     runs-on: ubuntu-latest
