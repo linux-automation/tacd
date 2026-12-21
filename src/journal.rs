@@ -26,6 +26,11 @@ use tide::{Request, Response, Server};
 
 #[cfg(any(test, feature = "demo_mode"))]
 mod sd {
+    // Still use the dependency we are mocking so it is not counted as unused.
+    // This suppresses a "unused dependency" warning when testing.
+    #[cfg(all(test, feature = "systemd"))]
+    use systemd as _;
+
     use std::collections::btree_map::BTreeMap;
     use std::io::Error;
     pub(super) use std::io::Result;

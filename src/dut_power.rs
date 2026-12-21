@@ -34,6 +34,11 @@ use crate::watched_tasks::WatchedTasksBuilder;
 
 #[cfg(any(test, feature = "demo_mode"))]
 mod prio {
+    // Still use the dependency we are mocking so it is not counted as unused.
+    // This suppresses a "unused dependency" warning when testing.
+    #[cfg(all(test, feature = "hardware"))]
+    use thread_priority as _;
+
     use anyhow::Result;
 
     pub fn realtime_priority() -> Result<()> {

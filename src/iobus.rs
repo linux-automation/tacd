@@ -29,8 +29,13 @@ use crate::watched_tasks::WatchedTasksBuilder;
 const CURRENT_MAX: f32 = 0.2;
 const VOLTAGE_MIN: f32 = 10.0;
 
-#[cfg(feature = "demo_mode")]
+#[cfg(any(test, feature = "demo_mode"))]
 mod http {
+    // Still use the dependency we are mocking so it is not counted as unused.
+    // This suppresses a "unused dependency" warning when testing.
+    #[cfg(all(test, feature = "hardware"))]
+    use surf as _;
+
     use super::{LSSState, Nodes, ServerInfo};
 
     pub(super) struct RequestDecoy {}
@@ -73,7 +78,7 @@ mod http {
     }
 }
 
-#[cfg(not(feature = "demo_mode"))]
+#[cfg(not(any(test, feature = "demo_mode")))]
 mod http {
     pub(super) use surf::get;
 }
